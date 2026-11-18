@@ -69,7 +69,7 @@ jobs:
           sudo apt-get install -y software-properties-common
           sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
           sudo apt-get update
-          sudo apt-get install -y libsvtav1enc-dev libsvtav1dec0
+          sudo apt-get install -y libsvtav1enc-dev
           
           # Install Python dependencies if requirements.txt exists
           if [ -f "scripts/requirements.txt" ]; then
