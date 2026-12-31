@@ -101,6 +101,8 @@ jobs:
         VIDEO_URL: ${{ github.event.inputs.video_url }}
         OUTPUT_FILENAME: ${{ github.event.inputs.output_filename }}
         QUALITY: ${{ github.event.inputs.quality }}
+        GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }}
+        GOFILE_WT: ${{ secrets.GOFILE_WT }}
       run: |
         python scripts/download_and_convert.py
     
