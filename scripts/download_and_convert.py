@@ -11,14 +11,33 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
+def get_gofile_guest_token(session):
+    """Create a guest GoFile account and return its accountToken."""
+    try:
+        r = session.post("https://api.gofile.io/accounts", timeout=30)
+        r.raise_for_status()
+        data = r.json()
+        if data.get("status") == "ok":
+            token = data["data"]["token"]
+            print("Obtained GoFile guest token")
+            return token
+        print(f"Guest token request returned: {data}")
+    except Exception as e:
+        print(f"Guest token request error: {e}")
+    return None
+
+
 def resolve_gofile_url(url, session):
-    """Resolve a GoFile download page URL to the real direct CDN URL."""
-    # Match /download/web/<content_id>/ or /d/<content_id>
-    m = re.search(r"/download/web/([0-9a-f-]+)/", url)
+    """Resolve a GoFile share-page URL (/d/<id>) to a direct CDN URL.
+    Direct /download/web/ URLs are returned unchanged."""
+    # Already a direct download URL — nothing to resolve, and the API
+    # now returns 401 without an accountToken anyway.
+    if "/download/web/" in url:
+        return url
+
+    m = re.search(r"gofile\.io/d/([A-Za-z0-9]+)", url)
     if not m:
-        m = re.search(r"gofile\.io/d/([A-Za-z0-9]+)", url)
-    if not m:
-        return url  # not a gofile URL
+        return url  # not a gofile share page
 
     content_id = m.group(1)
     api = f"https://api.gofile.io/contents/{content_id}"
@@ -29,6 +48,7 @@ def resolve_gofile_url(url, session):
         data = r.json()
     except Exception as e:
         print(f"GoFile API call failed: {e}")
+        print("Falling back to original URL")
         return url
 
     if data.get("status") != "ok":
@@ -48,6 +68,9 @@ def resolve_gofile_url(url, session):
 
 def download_video(url, output_filename):
     """Download video with progress logging every 10 seconds."""
+    # Normalize: add https:// if the scheme is missing
+    if not re.match(r"^https?://", url, re.IGNORECASE):
+        url = "https://" + url.lstrip("/")
     print(f"Downloading from: {url}")
 
     session = requests.Session()
@@ -59,7 +82,18 @@ def download_video(url, output_filename):
         "Connection": "keep-alive",
     })
 
-    # Try to resolve GoFile links to a direct CDN URL first
+    # GoFile requires an accountToken cookie for direct downloads.
+    # Prefer a token provided via env (copied from Firefox); otherwise
+    # create a guest account to obtain one.
+    gofile_token = os.environ.get("GOFILE_TOKEN")
+    if not gofile_token:
+        gofile_token = get_gofile_guest_token(session)
+    if gofile_token:
+        session.cookies.set("accountToken", gofile_token, domain=".gofile.io")
+        print("Using GoFile accountToken cookie")
+    else:
+        print("WARNING: no GoFile accountToken — download may return HTML")
+
     direct_url = resolve_gofile_url(url, session)
 
     try:
