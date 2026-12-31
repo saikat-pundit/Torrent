@@ -11,22 +11,6 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
-def get_gofile_guest_token(session):
-    """Create a guest GoFile account and return its accountToken."""
-    try:
-        r = session.post("https://api.gofile.io/accounts", timeout=30)
-        r.raise_for_status()
-        data = r.json()
-        if data.get("status") == "ok":
-            token = data["data"]["token"]
-            print("Obtained GoFile guest token")
-            return token
-        print(f"Guest token request returned: {data}")
-    except Exception as e:
-        print(f"Guest token request error: {e}")
-    return None
-
-
 def resolve_gofile_url(url, session):
     """Resolve a GoFile share-page URL (/d/<id>) to a direct CDN URL.
     Direct /download/web/ URLs are returned unchanged."""
@@ -82,17 +66,19 @@ def download_video(url, output_filename):
         "Connection": "keep-alive",
     })
 
-    # GoFile requires an accountToken cookie for direct downloads.
-    # Prefer a token provided via env (copied from Firefox); otherwise
-    # create a guest account to obtain one.
+    # GoFile requires the accountToken (and sometimes wt) cookie from a
+    # browser session that has access to the file. The guest token from
+    # POST /accounts is not sufficient for /download/web/ URLs.
     gofile_token = os.environ.get("GOFILE_TOKEN")
-    if not gofile_token:
-        gofile_token = get_gofile_guest_token(session)
+    gofile_wt = os.environ.get("GOFILE_WT")
     if gofile_token:
         session.cookies.set("accountToken", gofile_token, domain=".gofile.io")
-        print("Using GoFile accountToken cookie")
+        print("Using GOFILE_TOKEN from environment")
     else:
-        print("WARNING: no GoFile accountToken — download may return HTML")
+        print("WARNING: GOFILE_TOKEN not set — GoFile will return HTML")
+    if gofile_wt:
+        session.cookies.set("wt", gofile_wt, domain=".gofile.io")
+        print("Using GOFILE_WT from environment")
 
     direct_url = resolve_gofile_url(url, session)
 
